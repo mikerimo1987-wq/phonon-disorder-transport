@@ -1,80 +1,48 @@
-# Which way do lithium domains grow?
+# Phonon transport in disordered binary chains
 
-**A phase-field study of transport and interfacial anisotropy in a model insertion electrode**
+**Can rearranging atoms change which chain carries more heat?** This Python study compares two arrangements with identical composition. One shuffles individual atoms. The other shuffles pairs of like atoms. A frequency-resolved scattering calculation shows where the advantage switches as temperature rises.
 
-If lithium can move faster along one axis, does a lithium-rich stripe grow along that same axis? In this simulated quench, faster transport along y selects mostly horizontal stripes. Raising the energetic cost of composition gradients along y instead selects vertical stripes. Changing both together gives the same maximum linear growth rate in every direction, yet the ensemble retains a directional bias. The geometry of the unstable modes helps explain why.
+[Read the nine-page study](results/Phonon_Atlas.pdf) · [Explore the atlas](Atlas.ipynb) · [Inspect the solver](chain/transport.py) · [See the derivation](docs/theory.md) · [Methods and data](docs/extended_methods.md)
 
-[Four-page report](results/Phase_Separation.pdf) · [Derivation and references](docs/methods.md) · [Notebook](Analysis.ipynb) · [Python solver](spinodal/model.py) · [Verification tests](tests/test_physics.py)
+![Map of crossover temperatures by mass contrast and device length, with selected uncertainty bands](results/extended/atlas.png)
 
-![Lithium occupancy at times 4, 12 and 36 for four choices of transport and interface coefficients](results/domains.png)
+## Three results worth checking
 
-*Same starting field in each column. Blue is lithium-poor, amber lithium-rich. The fixed scale makes weak fluctuations hard to see early in the simulation. Download [Explorer.html](results/Explorer.html) and open it locally to inspect the four observables offline.*
+1. **The effect changes sign.** With 256 sites and masses 0.7 and 1.3, pairing reduces conductance by 8.75 percentage points of the clean value at reduced temperature 0.10. It increases conductance by 4.44 points at 0.80. The [reference experiment](BASELINE.md) puts the reversal at 0.3485, with a 95% bootstrap interval of 0.3300–0.3674.
+2. **The temperature window matters.** All 40 ensemble means cross within the sweep. For the longest, highest-contrast device, 443 of 1,500 resampled means have no detected crossing through 1.24. Extending the window to 100 leaves 66 unresolved. A confidence interval calculated from detected roots alone hides that distinction.
+3. **A resonance only tells part of the story.** Mixing just two of 64 blocks lowers mean transmission at the heavy-pair resonance from 0.970 to 0.654. The cold thermal integral rises slightly while the warm integral falls. A narrow feature is a poor substitute for full spectral integration here.
 
-## Scope and provenance
+![Resonance loss and conductance changes when pairs are disrupted](results/extended/damage.png)
 
-This is an AI-assisted computational demonstration. The initial code, documentation and experiment design were generated with OpenAI assistance. All results come from numerical simulations with dimensionless parameters. No experimental data, employer code, institutional endorsement, peer review or thesis affiliation is claimed. The project models bulk phase separation in a closed system. It does not predict the performance of a particular commercial battery.
+## Choose an experiment
 
-## Experiment
+| Question | Start here | Evidence |
+|---|---|---|
+| Which frequencies reverse the ranking? | [Resonances notebook](Resonances.ipynb) | [Spectral decomposition](results/spectral.png) |
+| How does mass contrast affect the result? | [Sweep](advanced/experiments.py) | [40 conditions](results/extended/map.csv) |
+| Does a longer scan recover missed roots? | [Inference](advanced/inference.py) | [Window comparison](results/extended/window.png) |
+| How rapidly do modes attenuate? | [Log transmission](chain/transport.py) | [Length fits](results/extended/slopes.csv) |
+| How spread out are closed-chain vibrations? | [Mode solver](chain/disorder.py) | [Participation ratios](results/extended/modes.png) |
+| Can we predict an unseen length? | [Atlas notebook](Atlas.ipynb) | Fresh 96-site simulations using seeds 900–915 |
 
-The custom solver evolves a conserved field using the Cahn–Hilliard equation with a logarithmic regular-solution potential. It treats the gradient term implicitly and evaluates the nonlinear force in real space. The implementation uses NumPy arrays and SciPy's real Fourier transforms. It includes a discrete energy diagnostic, spectral moments and checks on every step.
+## Run locally
 
-A 96 × 96 grid covers a periodic square of side 48. The interaction parameter is 2.6. Initial occupancy is 0.5 with standard deviation 0.005. Each material starts from the same eight seeded fields, 101 through 108. Each trajectory runs for 900 steps of 0.04. The x mobility and x gradient coefficient are both one.
-
-| Material | y mobility | y gradient coefficient | Mean orientation at t = 36 | Paired change vs. isotropic, approximate 95% interval |
-|---|---:|---:|---:|---:|
-| Isotropic | 1 | 1 | −0.013 | Reference |
-| Fast y transport | 4 | 1 | −0.928 | −0.915 [−1.091, −0.739] |
-| High y gradient cost | 1 | 4 | +0.967 | +0.980 [+0.815, +1.144] |
-| Both effects | 4 | 4 | +0.409 | +0.422 [+0.222, +0.621] |
-
-Orientation is the power-weighted average of cos(2θ), where θ is the angle of the wavevector from x. Values near +1 indicate vertical stripes and values near −1 indicate horizontal stripes. Each orientation lies between −1 and 1. A difference between two orientations can range from −2 to 2. Intervals reflect variation over seeds only.
-
-![Time evolution of four metrics, showing mean and sample standard deviation](results/kinetics.png)
-
-## Reproduce
-
-Use Python 3.12 in the repository root. The reference dependency versions are pinned. A GPU is unnecessary.
+Use Python 3.12 from the directory containing this file. The saved tables and figures are included so you can inspect the study before launching the full calculation.
 
 ~~~bash
-python3 -m venv .venv
+python -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m unittest discover -v
 python verify.py
+python -m advanced.audit
 python reproduce.py
 ~~~
 
-On Windows use `py -3.12 -m venv .venv` and `.venv\Scripts\Activate.ps1` in PowerShell. Run the same remaining Python commands. The full workflow writes to a fresh `reproduced/` directory and leaves the reference files intact. It includes a 384 × 384 comparison calculation. Floating-point results can vary slightly across FFT libraries and machines.
+On Windows PowerShell activate with `.\.venv\Scripts\Activate.ps1`. The last command creates `reproduced/` with both reports, plots, data and checks. It refuses to overwrite a populated output directory. Move that directory before repeating. For optional interactive work install JupyterLab with `python -m pip install jupyterlab` and launch `jupyter lab` in the same environment.
 
-For the optional notebook, install JupyterLab separately with `python -m pip install jupyterlab`, then run `python -m jupyterlab Analysis.ipynb`. The notebook includes paired bootstrap estimates and a new parameter sweep.
+The [continuous integration workflow](.github/workflows/test.yml) runs 22 tests and both saved-data audits. Full numerical regeneration is a separate local step. See the [upload guide](docs/upload.md) for publishing the source tree.
 
-## Evidence and failure modes
+## Scope and provenance
 
-- **Conservation.** The largest absolute mean drift in the 32 baseline trajectories was 1.11 × 10⁻¹⁶. No energy increase was detected. Bound violations stop integration.
-- **Independent checks.** The tests include a full-complex FFT reference, a directional derivative of the energy, tensor-axis exchange and even/odd grid checks. A further 72 perturbations test the discrete dispersion law.
-- **Resolution.** Halving the step changed any terminal orientation by at most 0.01674. Doubling grid resolution for seed 101 changed it by less than 10⁻⁸ across the four cases. This one-seed grid check does not bound all initial conditions.
-- **Breakdown of linear theory.** In the fast-transport case, linear propagation gives an impossible occupancy standard deviation above 12 at t = 8. The nonlinear simulation gives 0.258. The [methods](docs/methods.md) explain this comparison and the geometric origin of directional bias.
-- **Physical limits.** Closed periodic boundaries omit particle surfaces. Coherency strain, concentration-dependent mobility and reactions could change these trends. Estimating material constants from a single final image would be underdetermined.
-
-![Analytical dispersion curves and weak-amplitude measurements](results/rates.png)
-
-## Data and code map
-
-| File | What to inspect |
-|---|---|
-| [study.py](study.py) | Paired ensemble, continuum limits, discrete mode experiment and refinement |
-| [angular.py](angular.py) | Finite-grid linear propagation from the original random fields |
-| [sensitivity.py](sensitivity.py) | Matched temporal and spatial controls at the final time |
-| [settings.json](results/settings.json) | Material coefficients, seeds and runtime versions |
-| [history.csv](results/history.csv) | 1,184 sampled states with running maximum mass and energy violations |
-| [fields.npz](results/fields.npz) | Twelve 96 × 96 arrays indexed by case and time, e.g. transport_36 |
-| [contrasts.csv](results/contrasts.csv) | Means, paired differences and Student intervals |
-| [dispersion.csv](results/dispersion.csv) | Analytical, discrete and measured rates |
-| [linear_response.csv](results/linear_response.csv) | Linear and nonlinear orientation and amplitude |
-| [refinement.csv](results/refinement.csv) | Reference-field RMS differences and effective orders |
-| [sensitivity.csv](results/sensitivity.csv) | Per-seed changes in orientation, length and composition contrast |
-| [publish.py](publish.py) and [explorer.py](explorer.py) | Figure, report and offline viewer generation |
-
-## Possible independent extensions
-
-A useful next experiment is to repeat the orientation comparison at matched composition contrast. Specify the threshold before looking at outcomes. Record runs that never cross it. A second extension is to infer transport coefficients from noisy early-time spectra with a known thermodynamic curvature, then test the inference on held-out modes. The methods note describes the associated identifiability problem.
+These are simulated, dimensionless results for harmonic one-dimensional devices with ideal leads. They cannot establish an alloy's bulk thermal conductivity or operating temperature. The study design, Python implementation, notebooks and writing were generated with AI assistance. This is a reproducible computational demonstration. It carries no claim of experimental validation, academic affiliation or publication. When building on it, document your own code changes and independent checks.

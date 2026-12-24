@@ -1,0 +1,28 @@
+{
+  "lengths": [
+    16,
+    32,
+    64,
+    128,
+    256
+  ],
+  "temperatures": [
+    0.05,
+    0.1,
+    0.2,
+    0.4,
+    0.8,
+    1.6,
+    4.0
+  ],
+  "contrast": 0.3,
+  "bins": 4096,
+  "random_seeds": [
+    100,
+    131
+  ],
+  "bootstrap_seed": 221,
+  "bootstrap_draws": 4000,
+  "numpy": "2.3.5",
+  "python": "3.12.16"
+}

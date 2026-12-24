@@ -1,12 +1,14 @@
-"""Rebuild in a separate directory, then audit."""
-import sys
-import subprocess
+"""From a clean checkout, run the full workflow without overwriting reference data."""
 from pathlib import Path
+from subprocess import run
+import sys
 
 if __name__ == '__main__':
-    target = Path('reproduced')
-    if target.exists() and any(target.iterdir()):
-        raise SystemExit('Move the existing reproduced directory before starting a new run.')
-    for program in ['study','sensitivity','angular','publish','explorer','verify']:
-        args = ['--out'] if program=='study' else []
-        subprocess.run([sys.executable,program+'.py',*args,str(target)],check=True)
+    out = Path('reproduced')
+    if out.exists() and any(out.iterdir()):
+        raise SystemExit('Move the previous reproduced directory before running again.')
+    run([sys.executable,'-m','unittest','discover','-v'],check=True)
+    for stage in ['study','crossover','verify','figures']:
+        run([sys.executable,stage+'.py',str(out)],check=True)
+    for stage in ['experiments','inference','audit','charts','report']:
+        run([sys.executable,'-m','advanced.'+stage,str(out)],check=True)

@@ -1,115 +1,82 @@
-"""Generate reference ensemble, paired contrasts and numerical verification."""
-import argparse
+"""Generate simulated spectra and conductance statistics."""
+from pathlib import Path
 import csv
 import json
-import platform
-from pathlib import Path
+import sys
 import numpy as np
-import scipy
-from scipy.fft import rfft2
-from scipy.stats import t
-from spinodal.model import Material, Grid, initial, integrate
+from chain.transport import masses, midpoint, log_transmission, conductance
 
-CASES = dict(isotropic=Material(), transport=Material(my=4),
-             interface=Material(ky=4), competing=Material(my=4, ky=4))
-L = 48.
+ORDERS = ['alternating','random','dimer']
+LENGTHS = [16,32,64,128,256]
+TEMPS = [.05,.1,.2,.4,.8,1.6,4.]
+DELTA = .30
+SAMPLES = 32
+BINS = 4096
 
 
-def write(path, rows):
-    with path.open('w', newline='') as f:
-        writer = csv.DictWriter(f, fieldnames=rows[0].keys())
+def save(root, name, rows):
+    with (root/(name+'.csv')).open('w',newline='') as stream:
+        writer = csv.DictWriter(stream, fieldnames=rows[0])
         writer.writeheader()
         writer.writerows(rows)
 
 
-def ensemble(out, seeds):
-    history, images = [], {}
-    for seed in seeds:
-        c = initial(96, L, seed)
-        for label, p in CASES.items():
-            g = Grid(96, L, p)
-            _, rows, frames = integrate(g, c, .04, 900, 25,
-                                        [100, 300, 900] if seed == seeds[0] else [])
-            history.extend(dict(case=label, seed=seed, **r) for r in rows)
-            for k, frame in frames.items():
-                images[f'{label}_{k//25}'] = frame
-        print("Completed seed", seed, flush=True)
-    write(out/'history.csv', history)
-    np.savez_compressed(out/'fields.npz', **images)
-    contrasts = []
-    for time in [4, 12, 36]:
-        for key in ['alignment', 'sd', 'scale']:
-            values = {label: np.array([r[key] for r in history
-                      if r['time'] == time and r['case'] == label]) for label in CASES}
-            for label, vec in values.items():
-                delta = vec-values['isotropic']
-                half = t.ppf(.975, len(seeds)-1)*delta.std(ddof=1)/np.sqrt(len(seeds))
-                contrasts.append(dict(time=time, metric=key, case=label, mean=vec.mean(),
-                                      paired=delta.mean(), lower=delta.mean()-half,
-                                      upper=delta.mean()+half))
-    write(out/'contrasts.csv', contrasts)
+def run(root):
+    root.mkdir(exist_ok=True,parents=True)
+    w = midpoint(BINS)
+    rng = np.random.default_rng(221)
+    values, summary, checks, resonances, contrasts = [], [], [], [], []
+    spectra = dict(omega=w)
+    resonance = np.sqrt(2/(1+DELTA))
+    for n in LENGTHS:
+        print('Computing length', n,flush=True)
+        dist = {}
+        for order in ORDERS:
+            seeds = [0] if order=='alternating' else list(range(100,100+SAMPLES))
+            chains = [masses(n,DELTA,order,s) for s in seeds]
+            logs = np.stack([log_transmission(m,w) for m in chains])
+            tau = np.exp(logs)
+            spectra[f'{order}_{n}'] = tau.mean(0)
+            spectra[f'{order}_{n}_typical'] = np.exp(logs.mean(0))
+            for s,m in zip(seeds,chains):
+                resonances.append(dict(n=n, order=order, seed=s,
+                    frequency=resonance, transmission=float(np.exp(log_transmission(m,resonance)))))
+            for theta in TEMPS:
+                clean = conductance(np.ones_like(w),theta)
+                g = conductance(tau,theta)
+                ratio = g/clean
+                dist[order,theta] = ratio
+                for seed,v,r in zip(seeds,g,ratio):
+                    values.append(dict(n=n,order=order,seed=seed,theta=theta,
+                                       conductance=v,clean=clean,ratio=r))
+                if order=='alternating':
+                    lo = hi = ratio[0]
+                else:
+                    draws = rng.choice(ratio,(4000,len(seeds))).mean(1)
+                    lo,hi = np.quantile(draws,[.025,.975])
+                summary.append(dict(n=n,order=order,theta=theta,count=len(seeds),
+                                    mean=ratio.mean(),lower=lo,upper=hi))
+            if n==256:
+                for bins in [512,1024,2048,4096,8192,16384]:
+                    grid = midpoint(bins)
+                    avg = np.mean([np.exp(log_transmission(m,grid)) for m in chains[:4]],axis=0)
+                    for theta in [.05,.4,4.]:
+                        checks.append(dict(order=order,bins=bins,theta=theta,
+                            ratio=conductance(avg,theta)/conductance(np.ones(bins),theta)))
+        for theta in TEMPS:
+            # Paired contrast under a shared seed design, resampling whole seed pairs.
+            diff = dist['dimer',theta]-dist['random',theta]
+            lo,hi = np.quantile(rng.choice(diff,(4000,SAMPLES)).mean(1),[.025,.975])
+            contrasts.append(dict(n=n,theta=theta,difference=diff.mean(),lower=lo,upper=hi))
+    for name,rows in [('samples',values),('summary',summary),('quadrature',checks),
+                      ('resonance',resonances),('contrasts',contrasts)]:
+        save(root,name,rows)
+    np.savez_compressed(root/'spectra.npz',**spectra)
+    config = dict(lengths=LENGTHS,temperatures=TEMPS,contrast=DELTA,bins=BINS,
+                  random_seeds=[100,131],bootstrap_seed=221,bootstrap_draws=4000,
+                  numpy=np.__version__,python=sys.version.split()[0])
+    (root/'config.json').write_text(json.dumps(config,indent=2))
 
 
-def refinement(out):
-    # Same continuous field and same terminal time across all resolutions.
-    def solve(n, dt, end):
-        g = Grid(n, L, CASES['competing'])
-        count = round(end/dt)
-        return integrate(g, initial(n, L, 101), dt, count, count)[0]
-
-    rows = []
-    for axis in ['time', 'space']:
-        sizes = [.08, .04, .02, .01, .005] if axis == 'time' else [48, 64, 96, 128, 192]
-        ref = solve(96, .00125, 8) if axis == 'time' else solve(384, .04, 24)
-        prior = None
-        for size in sizes:
-            cur = solve(96, size, 8) if axis == 'time' else solve(size, .04, 24)
-            stride = len(ref)//len(cur)
-            err = np.sqrt(np.mean((cur-ref[::stride, ::stride])**2))
-            h = size if axis == 'time' else L/size
-            order = np.log(prior[1]/err)/np.log(prior[0]/h) if prior else ''
-            rows.append(dict(axis=axis, size=size, spacing=h, rms=err, order=order))
-            prior = h, err
-    write(out/'refinement.csv', rows)
-
-
-def dispersion(out):
-    rows = []
-    n, dt = 96, .002
-    for label, p in CASES.items():
-        grid = Grid(n, L, p)
-        for axis in ['x','y']:
-            for mode in range(1, 10):
-                q = 2*np.pi*mode/L
-                base = np.tile(np.cos(q*L*np.arange(n)/n), (n, 1))
-                if axis == 'y':
-                    base = base.T
-                c = .5 + 1e-6*base
-                h = rfft2(c)
-                idx = (0, mode) if axis == 'x' else (mode, 0)
-                exact = p.rate(q, 0) if axis == 'x' else p.rate(0, q)
-                den = 1 + dt*grid.mob[idx]*(grid.cost[idx]+1)
-                predicted = np.log1p(dt*exact/den)/dt
-                c1, _ = grid.step(c, h, dt)
-                measured = np.log(np.sum((c1-.5)*base)/np.sum((c-.5)*base))/dt
-                rows.append(dict(case=label, axis=axis, mode=mode, q=q,
-                                 exact=exact, discrete=predicted, measured=measured))
-    write(out/'dispersion.csv', rows)
-
-
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--out', type=Path, default=Path('results'))
-    parser.add_argument('--seeds', type=int, default=8)
-    args = parser.parse_args()
-    if args.seeds < 2:
-        parser.error('Use two or more seeds')
-    args.out.mkdir(parents=True, exist_ok=True)
-    seeds = list(range(101, 101+args.seeds))
-    meta = dict(seeds=seeds, n=96, length=L, dt=.04, steps=900, initial_sd=.005,
-                cases={k:vars(v) for k,v in CASES.items()},
-                python=platform.python_version(), numpy=np.__version__, scipy=scipy.__version__)
-    (args.out/'settings.json').write_text(json.dumps(meta, indent=2))
-    ensemble(args.out, seeds)
-    dispersion(args.out)
-    refinement(args.out)
+if __name__=='__main__':
+    run(Path(sys.argv[1] if len(sys.argv)>1 else 'results'))
