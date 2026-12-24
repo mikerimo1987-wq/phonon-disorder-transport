@@ -42,7 +42,3 @@ python reproduce.py
 On Windows PowerShell activate with `.\.venv\Scripts\Activate.ps1`. The last command creates `reproduced/` with both reports, plots, data and checks. It refuses to overwrite a populated output directory. Move that directory before repeating. For optional interactive work install JupyterLab with `python -m pip install jupyterlab` and launch `jupyter lab` in the same environment.
 
 The [continuous integration workflow](.github/workflows/test.yml) runs 22 tests and both saved-data audits. Full numerical regeneration is a separate local step. See the [upload guide](docs/upload.md) for publishing the source tree.
-
-## Scope and provenance
-
-These are simulated, dimensionless results for harmonic one-dimensional devices with ideal leads. They cannot establish an alloy's bulk thermal conductivity or operating temperature. The study design, Python implementation, notebooks and writing were generated with AI assistance. This is a reproducible computational demonstration. It carries no claim of experimental validation, academic affiliation or publication. When building on it, document your own code changes and independent checks.
