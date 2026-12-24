@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase separation | Field explorer</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:4vw;max-width:1180px;font:16px/1.5 system-ui;color:#132f44;background:#f6f8f7}
+h1{letter-spacing:-.04em;font-size:clamp(30px,4vw,52px);margin:0}small{font-weight:750;letter-spacing:.12em;color:#006e65}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin:20px 0}
+article,figure{background:white;border:1px solid #cedcde;padding:16px;margin:0}
+img,svg{width:100%;display:block}img{margin:12px 0;image-rendering:pixelated}b{font-size:18px}
+button,select{padding:8px 16px;border:1px solid #899ca5;background:white;color:inherit;font:inherit;border-radius:4px}
+button[aria-pressed=true]{background:#14334a;color:white}button{cursor:pointer}
+nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}label{margin-left:auto}
+footer{margin-top:20px;color:#526673}strong{font-size:22px}i{display:inline-block;width:140px;height:12px;background:linear-gradient(90deg,#153452,#2779a0,#f5f5ed,#f6b54b,#9c351d)}
+</style>
+<small>COMPUTATIONAL MATERIALS &nbsp; / &nbsp; INTERACTIVE FIGURE</small>
+<h1>Direction selection in an insertion solid</h1>
+<p>Select a time to compare lithium occupancy in the same 48 × 48 periodic domain. All four fields start with seed 101. Values below each field show the ensemble mean ± one sample standard deviation.</p>
+<nav>Time <button>4</button><button>12</button><button>36</button>
+<label>Metric <select><option value="alignment">Orientation</option><option value="sd">Occupancy deviation</option><option value="energy">Energy density</option><option value="scale">Spectral length</option></select></label></nav>
+<section aria-live="polite"></section>
+<p>Li-poor &nbsp; 0.1 <i></i> 0.9 &nbsp; Li-rich</p>
+<figure><svg viewBox="0 0 850 240" role="img" aria-label="Ensemble mean by time for four cases"></svg><figcaption></figcaption></figure>
+<footer>AI-assisted simulation • dimensionless bulk model • no experimental measurements. The chart shows means at integer times. The vertical guide marks the selected time.</footer>
+<script>
+const data=/*DATA*/null;
+const names=['Isotropic','Fast y transport','High y cost','Both effects'],colors=['#142f45','#bf511b','#00756d','#7751a8'];
+const notes={alignment:'Positive values indicate greater variation along x (vertical stripes). Negative values indicate greater variation along y.',energy:'Free energy density falls during relaxation. The gradient penalty differs between material cases.',sd:'Higher standard deviation means greater composition contrast across the domain.',scale:'Two pi divided by the first spectral moment. This is a length proxy, not a direct particle diameter.'}
+const mean=a=>a.reduce((x,y)=>x+y,0)/a.length,one=s=>document.querySelector(s)
+let t=36
+function draw(){
+ const key=one('select').value, lines=[]
+ document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',+b.innerText===t))
+ one('section').innerHTML=Object.values(data).map((o,j)=>{
+ const v=o.data[key],m=v[0].map((_,k)=>mean(v.map(r=>r[k]))),s=Math.sqrt(v.reduce((x,r)=>x+(r[t]-m[t])**2,0)/(v.length-1))
+ lines.push(m)
+ return '<article><b style="color:'+colors[j]+'">'+names[j]+'</b><br>My = '+(j%2?4:1)+' · Ky = '+(j>1?4:1)+'<img alt="'+names[j]+' occupancy" src="data:image/png;base64,'+o.images[t]+'"><strong>'+m[t].toFixed(3)+'</strong> ± '+s.toFixed(3)+'</article>'
+ }).join('')
+ const lo=Math.min(...lines.flat()),hi=Math.max(...lines.flat()),X=k=>88+k*20,Y=v=>196-174*(v-lo)/(hi-lo)
+ let svg=''
+ for(let i=0;i<=4;i++){
+ const v=lo+(hi-lo)*i/4
+ svg+='<path stroke="#dbe4e6" d="M88 '+Y(v)+'h720"/><text x="8" y="'+(Y(v)+5)+'">'+v.toFixed(3)+'</text>'}
+ for(let i=0;i<=36;i+=4) svg+='<text text-anchor="middle" x="'+X(i)+'" y="225">'+i+'</text>'
+ lines.forEach((l,j)=>svg+='<polyline fill="none" stroke-width="3" stroke="'+colors[j]+'" points="'+l.map((v,i)=>X(i)+','+Y(v)).join(' ')+'"/>')
+ svg+='<path stroke="#273941" stroke-dasharray="4 4" d="M'+X(t)+' 12v186"/>'
+ one('svg').innerHTML=svg
+ one('figcaption').textContent=notes[key]
+}
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>{t=+b.innerText;draw()})
+one('select').onchange=draw
+if(data)draw()
+</script></html>
